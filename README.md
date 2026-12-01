@@ -29,7 +29,36 @@
 4. **Hardware Audio DSP, Lyrics, Playlists & Offline Intelligence**
    - Real Android `Equalizer` (band sliders + 6 presets), `BassBoost`, and `LoudnessEnhancer` normalization bound to `audioSessionId`.
    - Local `.lrc` synchronized lyrics (`LrcParser` + SAF `.lrc` picker).
-   - Drift SQLite local playlists (create, rename, delete, add/remove, drag-to-reorder), favourites, duplicate song detection, offline dynamic artwork theming, smart playlists, local mood/energy estimation, listening statistics, and SAF JSON backup & restore.
+   - Drift SQLite local playlists (create, rename, delete, add/remove, drag-to-reorder), favourites, duplicate song detection, offline dynamic artwork theming, smart playlists, local mood/energy estimation, and SAF JSON backup & restore.
+5. **7-Day Activity & Battery Insights (`UsageTracker.kt` + `UsageInsightsScreen`)**
+   - Tracks 7-day local listening hours (including background & screen-off playback), songs played, visualizer active time, and observed Android `BatteryManager` capacity (`%`) and charge-counter (`mAh`) deltas while on battery (charging periods excluded), visualized in an interactive 7-day bar chart.
+6. **Battery & Scroll Performance Engineering**
+   - Bounded 350-entry in-memory LRU artwork cache with synchronous cache hits and `cacheWidth`/`cacheHeight` decoding, fixed `itemExtent` song lists, `RepaintBoundary` isolation, and zero per-item `BackdropFilter` blur overdraw.
+
+---
+
+## Architecture Overview
+
+```text
+lib/
+  app.dart                      # Root MaterialApp.router + offline dynamic artwork theme sync
+  core/
+    constants/                  # Spacing, radii, privacy summary, app metadata
+    routes/                     # GoRouter StatefulShellRoute + modal Now Playing & Insights
+    theme/                      # Design tokens, accent presets, Skia artwork color extractor
+    utils/                      # Duplicate detector, formatters, LRC parser
+  data/
+    database/                   # Drift SQLite tables, DAOs, migrations (vybe_library.sqlite)
+  features/
+    home/ library/ player/ visualizer/ playlists/ lyrics/ settings/ stats/
+  services/                     # MediaStore, Media3 playback, lyrics, mood, backup, 7-day stats
+  shared/                       # Reusable GlassCard, ArtworkImage, SongTile, MiniPlayer, NavShell
+android/app/src/main/kotlin/com/vybe/music/vybe_music/
+  audio/                        # MusicService, FftAnalyzer, VybeAudioBufferSink, AudioEffectController, MediaStoreScanner, UsageTracker
+  bridge/                       # Method/EventChannel handlers, PermissionHelper, LyricsHelper, BackupHelper
+  widget/                       # VybeWidgetProvider (Home-Screen widget)
+assets/shaders/                 # neon_waves.frag, tunnel_3d.frag, holographic_disc.frag
+```
 
 ---
 
@@ -98,12 +127,17 @@ storeFile=../vybe-release.jks
 *(If `android/key.properties` is not present, `build.gradle.kts` falls back to debug signing so local verification builds still succeed.)*
 
 ### 5. Build Release APK
+Universal APK (all ABIs):
 ```powershell
 flutter build apk --release
 ```
 Expected output:
 ```text
 build/app/outputs/flutter-apk/app-release.apk
+```
+Optional smaller per-ABI APKs for sharing (e.g. `arm64-v8a` for modern phones):
+```powershell
+flutter build apk --release --split-per-abi
 ```
 
 ### 6. Install Directly on an Android Device
@@ -115,10 +149,16 @@ Or copy `app-release.apk` to your phone and open it to install.
 
 ---
 
-## Real-Device Verification Checklist
+## Verification Status
+- `flutter analyze`: **0 issues**
+- `flutter test`: **18/18 unit & widget tests passed** (`database_and_library_test.dart`, `playback_models_test.dart`, `visualizer_engine_test.dart`, `lrc_parser_test.dart`, `intelligence_and_backup_test.dart`, `usage_stats_test.dart`, `widget_test.dart`)
+
+### Real-Device Checklist (`e6b24cd40000` / Android 14 `22111317I`)
 - [x] Initial audio & notification permission grant (`READ_MEDIA_AUDIO`, `POST_NOTIFICATIONS`)
-- [x] MediaStore scanning & album artwork loading on Android 14 (`22111317I`)
+- [x] MediaStore scanning & album artwork loading
 - [x] Local audio playback, lock-screen & notification media controls
 - [x] Real-time PCM/FFT visualizers (including 3D Tunnel, Beat Explosions, Floating Particles, GLSL Shaders)
+- [x] Edge-to-edge modal sheet insets (Up Next queue, Sleep Timer, EQ, Lyrics)
+- [x] Release APK (`app-release.apk`) build, merged manifest audit & direct phone install
 - [ ] Bluetooth headphone AVRCP & incoming phone call audio-focus verification *(user physical device test)*
-- [ ] Extended background battery drain measurement & Android Auto DHU verification *(user physical device/head-unit test)*
+- [ ] Extended 7-day battery drain & Android Auto DHU verification *(user physical device/head-unit test)*
