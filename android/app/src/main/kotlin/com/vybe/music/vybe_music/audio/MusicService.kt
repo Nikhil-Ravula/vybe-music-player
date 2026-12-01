@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
@@ -12,6 +13,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
 import java.util.concurrent.Executors
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -505,9 +507,17 @@ class MusicService : MediaLibraryService() {
         player.volume = 1.0f
     }
 
+    private fun isAllowedMediaUri(uri: Uri): Boolean {
+        return uri.scheme == ContentResolver.SCHEME_CONTENT &&
+            uri.authority == MediaStore.AUTHORITY
+    }
+
     private fun mapToMediaItem(raw: Map<String, Any?>): MediaItem? {
         val id = (raw["id"] as? Number)?.toLong() ?: return null
         val uriString = raw["contentUri"] as? String ?: return null
+        val parsedUri = Uri.parse(uriString)
+        if (!isAllowedMediaUri(parsedUri)) return null
+
         val title = raw["title"] as? String ?: "Untitled"
         val artist = raw["artist"] as? String ?: "Unknown Artist"
         val album = raw["album"] as? String ?: "Unknown Album"
@@ -532,7 +542,7 @@ class MusicService : MediaLibraryService() {
 
         return MediaItem.Builder()
             .setMediaId(id.toString())
-            .setUri(Uri.parse(uriString))
+            .setUri(parsedUri)
             .setMediaMetadata(metadata)
             .build()
     }
@@ -676,13 +686,10 @@ class MusicService : MediaLibraryService() {
             session: MediaSession,
             controller: MediaSession.ControllerInfo
         ): MediaSession.ConnectionResult {
-            val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
-                .add(SessionCommand(CMD_SET_CROSSFADE, Bundle.EMPTY))
-                .add(SessionCommand(CMD_SET_SLEEP_TIMER, Bundle.EMPTY))
-                .add(SessionCommand(CMD_GET_STATE, Bundle.EMPTY))
-                .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
-                .setAvailableSessionCommands(sessionCommands)
+                .setAvailableSessionCommands(
+                    MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
+                )
                 .build()
         }
 
@@ -692,7 +699,9 @@ class MusicService : MediaLibraryService() {
             customCommand: SessionCommand,
             args: Bundle
         ): ListenableFuture<SessionResult> {
-            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            return Futures.immediateFuture(
+                SessionResult(SessionResult.RESULT_ERROR_NOT_SUPPORTED)
+            )
         }
 
         override fun onGetLibraryRoot(
@@ -830,11 +839,12 @@ class MusicService : MediaLibraryService() {
         ): ListenableFuture<List<MediaItem>> {
             val allById = MediaStoreScanner.scanLocalAudio(applicationContext)
                 .associateBy { (it["id"] as? Number)?.toString() ?: "" }
-            val resolved = mediaItems.map { item ->
-                if (item.localConfiguration != null) {
+            val resolved = mediaItems.mapNotNull { item ->
+                val uri = item.localConfiguration?.uri
+                if (uri != null && isAllowedMediaUri(uri)) {
                     item
                 } else {
-                    allById[item.mediaId]?.let(::mapToMediaItem) ?: item
+                    allById[item.mediaId]?.let(::mapToMediaItem)
                 }
             }
             return Futures.immediateFuture(resolved)

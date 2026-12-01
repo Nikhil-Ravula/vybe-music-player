@@ -1,164 +1,186 @@
-# VYBE — Futuristic Audio-Reactive Offline Android Music Player
+<div align="center">
 
-**VYBE** is a standalone, offline-first Android music player built with **Flutter (Dart)**, **native Kotlin (AndroidX Media3)**, **Drift (SQLite)**, and **GLSL fragment shaders**.
+<img src="assets/images/vybe_logo.png" width="120" alt="VYBE Logo" />
 
----
+# VYBE
 
-## Key Capabilities
+**A Futuristic, Audio-Reactive, 100% Offline Android Music Player**
 
-1. **100% Offline Local Playback & MediaStore Indexing**
-   - Automatically indexes device audio via Android `MediaStore` (`content://` URIs—zero file duplication) with debounced `ContentObserver` auto-rescan.
-   - Supports MP3, FLAC, WAV, AAC/M4A, OGG, and OPUS via Media3 `ExoPlayer`.
-   - Gapless playback, configurable equal-power crossfade (`0s–8s`), `0.5x–2.0x` playback speed, shuffle, repeat (`off`, `all`, `one`), queue reordering, countdown & end-of-track sleep timer, and session restoration across restarts.
-2. **Genuine Real-Time PCM/FFT Audio-Reactive Visualizers**
-   - Intercepts decoded PCM samples inside ExoPlayer's `DefaultAudioSink` via `TeeAudioProcessor` (`VybeAudioBufferSink.kt`)—never microphone input or fake animations.
-   - Runs a zero-allocation-per-frame `2048`-sample Hann-windowed radix-2 FFT (`FftAnalyzer.kt`) computing **Bass (20–250 Hz)**, **Midrange (250–4000 Hz)**, **Treble (4–20 kHz)**, 64 logarithmic spectrum bins, and monotonic spectral-flux beat detection.
-   - Includes **9 curated visualizer styles** powered by GLSL fragment shaders (`neon_waves.frag`, `tunnel_3d.frag`, `holographic_disc.frag`) and object-pooled `CustomPainter`s:
-     1. 3D Circular Spectrum
-     2. Circular Bass Rings
-     3. Particle Universe
-     4. Floating Particles
-     5. Frequency Spectrum Bars
-     6. Holographic Album Art
-     7. Dynamic Neon Waves *(GLSL)*
-     8. 3D Tunnel *(GLSL)*
-     9. Beat Explosions
-   - Stops native FFT analysis and GPU rendering immediately when hidden, backgrounded, or when the screen turns off (`ACTION_SCREEN_OFF`).
-3. **Android Lock-Screen, Notification, Widget & Auto Integration**
-   - `MusicService` (`MediaLibraryService`) manages `MediaSession`, Android 14 `MediaStyle` lock-screen/notification controls with high-res album art, Bluetooth/headphone button routing (`MediaButtonReceiver` + `setHandleAudioBecomingNoisy`), audio focus, a Home-Screen widget (`VybeWidgetProvider`), and an Android Auto browse tree.
-4. **Hardware Audio DSP, Lyrics, Playlists & Offline Intelligence**
-   - Real Android `Equalizer` (band sliders + 6 presets), `BassBoost`, and `LoudnessEnhancer` normalization bound to `audioSessionId`.
-   - Local `.lrc` synchronized lyrics (`LrcParser` + SAF `.lrc` picker).
-   - Drift SQLite local playlists (create, rename, delete, add/remove, drag-to-reorder), favourites, duplicate song detection, offline dynamic artwork theming, smart playlists, local mood/energy estimation, and SAF JSON backup & restore.
-5. **7-Day Activity & Battery Insights (`UsageTracker.kt` + `UsageInsightsScreen`)**
-   - Tracks 7-day local listening hours (including background & screen-off playback), songs played, visualizer active time, and observed Android `BatteryManager` capacity (`%`) and charge-counter (`mAh`) deltas while on battery (charging periods excluded), visualized in an interactive 7-day bar chart.
-6. **Battery & Scroll Performance Engineering**
-   - Bounded 350-entry in-memory LRU artwork cache with synchronous cache hits and `cacheWidth`/`cacheHeight` decoding, fixed `itemExtent` song lists, `RepaintBoundary` isolation, and zero per-item `BackdropFilter` blur overdraw.
+Built with **Flutter**, **Kotlin (AndroidX Media3)**, **Drift (SQLite)**, and **GLSL Fragment Shaders**
+
+[![Platform](https://img.shields.io/badge/Platform-Android%208.0%2B%20(API%2026%2B)-00F0FF?style=for-the-badge&logo=android&logoColor=black)](https://developer.android.com)
+[![Framework](https://img.shields.io/badge/Flutter-3.50.1-2979FF?style=for-the-badge&logo=flutter&logoColor=white)](https://flutter.dev)
+[![Media3](https://img.shields.io/badge/Engine-Media3%20ExoPlayer%201.5.1-8A2BFF?style=for-the-badge)](https://developer.android.com/media/media3)
+[![Offline](https://img.shields.io/badge/Privacy-100%25%20Offline%20%7C%20No%20Internet-00E699?style=for-the-badge)](#-security--privacy-audit)
+
+<br />
+
+### [Download VYBE v1.0.0 APK (arm64-v8a · 22.2 MB)](releases/VYBE-v1.0.0-arm64-v8a.apk)
+
+<sub>Direct standalone Android APK · No login · No ads · No internet permission</sub>
+
+</div>
 
 ---
 
-## Architecture Overview
+## Why VYBE?
 
-```text
-lib/
-  app.dart                      # Root MaterialApp.router + offline dynamic artwork theme sync
-  core/
-    constants/                  # Spacing, radii, privacy summary, app metadata
-    routes/                     # GoRouter StatefulShellRoute + modal Now Playing & Insights
-    theme/                      # Design tokens, accent presets, Skia artwork color extractor
-    utils/                      # Duplicate detector, formatters, LRC parser
-  data/
-    database/                   # Drift SQLite tables, DAOs, migrations (vybe_library.sqlite)
-  features/
-    home/ library/ player/ visualizer/ playlists/ lyrics/ settings/ stats/
-  services/                     # MediaStore, Media3 playback, lyrics, mood, backup, 7-day stats
-  shared/                       # Reusable GlassCard, ArtworkImage, SongTile, MiniPlayer, NavShell
-android/app/src/main/kotlin/com/vybe/music/vybe_music/
-  audio/                        # MusicService, FftAnalyzer, VybeAudioBufferSink, AudioEffectController, MediaStoreScanner, UsageTracker
-  bridge/                       # Method/EventChannel handlers, PermissionHelper, LyricsHelper, BackupHelper
-  widget/                       # VybeWidgetProvider (Home-Screen widget)
-assets/shaders/                 # neon_waves.frag, tunnel_3d.frag, holographic_disc.frag
+Most mobile music players either look dated or fake their visualizers using random curves and microphone input. **VYBE** taps **raw decoded PCM audio frames** directly inside Android Media3's `DefaultAudioSink` (`TeeAudioProcessor`), runs a zero-allocation `2048`-sample Hann-windowed FFT & spectral-flux beat detector in Kotlin, and drives **GPU fragment shaders + pooled particle systems** at 60 FPS—while automatically shutting down all analysis and graphics when off-screen or when the screen locks.
+
+---
+
+## Feature Matrix
+
+| Category | Capabilities |
+| :--- | :--- |
+| **Audio Engine** | Media3 `ExoPlayer` (MP3, FLAC, WAV, AAC/M4A, OGG, OPUS), gapless playback, equal-power crossfade (`0s–8s`), `0.5x–2.0x` playback speed, queue drag-reordering, countdown & end-of-track sleep timer, session restore |
+| **Real Hardware DSP** | Native `Equalizer` (5-band sliders + 6 curated presets), `BassBoost`, and `LoudnessEnhancer` normalization bound directly to `audioSessionId` |
+| **Local Library** | Scoped-storage `MediaStore` scanner (`content://` URIs, zero file copying), debounced auto-rescan, Songs / Albums / Artists / Folders / Playlists / Favourites, duplicate detection, missing-file handling |
+| **Android System Integration** | Foreground `MediaLibraryService`, Android 14 `MediaStyle` lock-screen & notification controls with high-res artwork, Bluetooth/headphone buttons, audio focus, Home-Screen Widget, Android Auto browse & search |
+| **Lyrics & Playlists** | Offline synchronized `.lrc` lyrics (active highlight, auto-scroll, tap-to-seek, SAF `.lrc` picker), full playlist CRUD & track reordering |
+| **Offline Intelligence** | Skia album-artwork dynamic theming, Smart Playlists (*Heavy Rotation*, *Fresh Additions*, *High Energy*, *Midnight Chill*, *Lossless Vault*), local mood estimation, **7-Day Activity & Battery Insights** |
+| **Data & Theme** | Pure OLED black mode, 4 neon accent presets, Battery-Saving Mode (30 FPS + reduced particles), SAF JSON local backup & restore |
+
+---
+
+## Real-Time PCM/FFT Visualizer Modes
+
+> Zero fake animations. Zero microphone usage. Stops immediately when hidden, backgrounded, or screen-locked (`ACTION_SCREEN_OFF`).
+
+| # | Visualizer Style | Rendering Pipeline | Primary Audio Drivers |
+| :-: | :--- | :--- | :--- |
+| 1 | **3D Circular Spectrum** | Perspective `CustomPainter` | 64 log FFT bins + Bass core |
+| 2 | **Circular Bass Rings** | Harmonic `CustomPainter` | 20–250 Hz Bass + Beat impulse |
+| 3 | **Particle Universe** | Pooled 3D starfield (`320` slots) | Energy speed + Treble shimmer |
+| 4 | **Floating Particles** | Pooled drift + filament web | Midrange melody + Treble |
+| 5 | **Frequency Spectrum Bars** | Mirrored EQ + gravity peak caps | 64 log spectrum bins |
+| 6 | **Holographic Album Art** | `holographic_disc.frag` + 3D tilt | Bass scale + Mid wobble + Energy spin |
+| 7 | **Dynamic Neon Waves** | **GLSL Fragment Shader** (`neon_waves.frag`) | Bass thickness + Mid harmonics + Treble |
+| 8 | **3D Tunnel** | **GLSL Fragment Shader** (`tunnel_3d.frag`) | Monotonic bass/beat tunnel acceleration |
+| 9 | **Beat Explosions** | Dual shockwaves + pooled burst streaks | Monotonic spectral-flux beat trigger |
+
+---
+
+## System Architecture
+
+```mermaid
+flowchart LR
+    UI["Flutter UI & GoRouter\n(Riverpod + RepaintBoundary)"] -->|"MethodChannel / EventChannel"| Bridge["Kotlin Platform Bridge\n(Playback, Scanner, SAF, Stats)"]
+    UI -->|"Binary Float64 Stream (Visible Only)"| Vis["VisualizerEngine\n(GLSL Shaders + Pooled Painters)"]
+    Bridge --> DB["Drift SQLite + SharedPreferences\n(Local Metadata, Playlists, 7d Stats)"]
+    Bridge --> Service["MediaLibraryService (MusicService)\nExoPlayer + Equalizer + Lock-Screen + Auto + Widget"]
+    Service -->|"Decoded PCM (TeeAudioProcessor)"| FFT["FftAnalyzer.kt\n2048-pt Hann FFT + Beat Detector"]
+    FFT -->|"60 / 30 Hz"| Vis
 ```
 
 ---
 
-## Technology & Dependency Stack
+## 7-Day Activity & Battery Insights
 
-- **Flutter / Dart:** `flutter_riverpod` (`^3.5.0`), `go_router` (`^18.1.5`), `drift` (`^2.35.4`), `sqlite3_flutter_libs`, `path_provider`, `shared_preferences` (`^2.5.6`), `path`, `material_ui`
-- **Dev Dependencies:** `drift_dev`, `build_runner`, `flutter_test`, `flutter_lints`
-- **Android Native (Kotlin):** `androidx.media3:media3-exoplayer:1.5.1`, `media3-session:1.5.1`, `media3-common:1.5.1`, `media3-ui:1.5.1`, `com.google.guava:guava:33.3.1-android`
-
----
-
-## Security & Permission Audit
-
-### Release Manifest Permissions (`android/app/src/main/AndroidManifest.xml`)
-* `READ_MEDIA_AUDIO` (Android 13+ / API 33+)
-* `READ_EXTERNAL_STORAGE` (`android:maxSdkVersion="32"`, Android 8–12L)
-* `FOREGROUND_SERVICE` & `FOREGROUND_SERVICE_MEDIA_PLAYBACK`
-* `POST_NOTIFICATIONS` (runtime request on API 33+)
-* `WAKE_LOCK` (minimal `WAKE_MODE_LOCAL` held by Media3 only during active playback)
-
-### Explicitly Removed / Absent
-* `INTERNET` and `ACCESS_NETWORK_STATE` are stripped from release builds via `tools:node="remove"`.
-* No `RECORD_AUDIO`, `READ_PHONE_STATE`, `ACCESS_FINE_LOCATION`, `READ_CONTACTS`, `CAMERA`, or `MANAGE_EXTERNAL_STORAGE`.
-* `android:allowBackup="false"`, `android:usesCleartextTraffic="false"`, and R8 minification (`isMinifyEnabled = true`, `isShrinkResources = true`) with debug logs stripped in release (`proguard-rules.pro`).
+VYBE tracks your last **7 days** of offline usage directly inside `MusicService` (`UsageTracker.kt`) and visualizes it in **Home → 7-Day Report** (or **Settings → 7-Day Usage & Battery Stats**):
+* **Listening Hours:** Exact active playback duration (including background & screen-off listening) + visualizer active time.
+* **Songs Played:** Daily and 7-day play counts.
+* **Battery Used:** Observed Android `BatteryManager` capacity (`%`) and charge-counter (`mAh`) drops recorded strictly during active VYBE sessions on battery (charging periods excluded).
 
 ---
 
-## Platform Notes & Restrictions
+<details>
+<summary><b>Security &amp; Privacy Audit (Click to expand)</b></summary>
 
-- **Android 13/14+ Lock-Screen Media Controls:** Android enforces the system `MediaStyle` card on the lock screen and notification shade; VYBE populates full metadata, high-res artwork, seek progress, and transport actions via `MediaSession`.
-- **Android 11+ Scoped Storage & `.lrc` Lyrics:** Because `READ_MEDIA_AUDIO` covers audio files rather than arbitrary `.lrc` text files in third-party folders on Android 11+, VYBE uses Android's Storage Access Framework (`ACTION_OPEN_DOCUMENT`) so users can attach local `.lrc` files cleanly without broad storage access.
-- **Android Auto Testing:** Android Auto browse/search requires a compatible head unit or Google's Desktop Head Unit (`DHU`) emulator.
+### Release Permissions (`android/app/src/main/AndroidManifest.xml`)
+| Permission | Purpose | Scope |
+| :--- | :--- | :--- |
+| `READ_MEDIA_AUDIO` | Index local audio files | Android 13+ (API 33+) |
+| `READ_EXTERNAL_STORAGE` | Index local audio files | Android 8–12L (`maxSdkVersion="32"`) |
+| `FOREGROUND_SERVICE` / `FOREGROUND_SERVICE_MEDIA_PLAYBACK` | Background audio playback | Android 9+ / 14+ |
+| `POST_NOTIFICATIONS` | Persistent playback controls notification | Android 13+ |
+| `WAKE_LOCK` | Keep CPU awake during active audio decoding | Media3 `WAKE_MODE_LOCAL` only |
+
+### Explicitly Excluded / Stripped
+* **`INTERNET` & `ACCESS_NETWORK_STATE`**: Stripped from release manifests via `tools:node="remove"`.
+* **Zero sensitive access**: No `RECORD_AUDIO`, `READ_PHONE_STATE`, `ACCESS_FINE_LOCATION`, `READ_CONTACTS`, `CAMERA`, or `MANAGE_EXTERNAL_STORAGE`.
+* **Hardening flags**: `android:allowBackup="false"`, `android:usesCleartextTraffic="false"`, `MediaLibrarySession` strict `content://media` URI allow-listing, streaming 5 MB backup cap & preference key allow-listing, R8 Kotlin shrinking/obfuscation (`proguard-rules.pro` keeps only manifest entrypoints and strips `Log.v/d/i`), and Dart `--obfuscate` release compilation.
+
+</details>
+
+<details>
+<summary><b>Project Structure (Click to expand)</b></summary>
+
+```text
+vybe-music-player/
+├── releases/
+│   └── VYBE-v1.0.0-arm64-v8a.apk       # Ready-to-install release APK (22.2 MB)
+├── assets/shaders/
+│   ├── neon_waves.frag                 # Dynamic Neon Waves GLSL shader
+│   ├── tunnel_3d.frag                  # 3D Tunnel GLSL shader
+│   └── holographic_disc.frag           # Holographic Artwork aura GLSL shader
+├── android/app/src/main/kotlin/com/vybe/music/vybe_music/
+│   ├── MainActivity.kt
+│   ├── audio/
+│   │   ├── MusicService.kt             # MediaLibraryService, crossfade, sleep timer, Auto
+│   │   ├── FftAnalyzer.kt              # 2048-pt Hann FFT & beat detector
+│   │   ├── VybeAudioBufferSink.kt      # TeeAudioProcessor PCM tap
+│   │   ├── AudioEffectController.kt    # Hardware Equalizer, BassBoost, LoudnessEnhancer
+│   │   ├── MediaStoreScanner.kt        # Scoped-storage indexer & thumbnail loader
+│   │   └── UsageTracker.kt             # 7-day listening & BatteryManager telemetry
+│   ├── bridge/                         # Platform channels, permissions, SAF lyrics & backup
+│   └── widget/VybeWidgetProvider.kt    # Android Home-Screen music widget
+└── lib/
+    ├── core/                           # Theme, artwork extractor, routes, LRC & library utils
+    ├── data/database/                  # Drift SQLite schema & reactive queries
+    ├── features/                       # home, library, player, visualizer, playlists, lyrics, stats, settings
+    ├── services/                       # Playback, scanner, lyrics, mood, backup, usage stats
+    └── shared/                         # GlassCard, ArtworkImage, SongTile, MiniPlayer, NavShell
+```
+
+</details>
 
 ---
 
-## Setup, Testing & Build Instructions
+## Build & Installation from Source
 
-### 1. Prerequisites
-- Flutter SDK (`3.50.1` / Dart `3.14.0`)
-- Android SDK (API 35/36, JDK 17/21)
-
-### 2. Install Dependencies & Generate Drift Code
+### 1. Install Dependencies & Generate Database Code
 ```powershell
 flutter pub get
 dart run build_runner build --delete-conflicting-outputs
 ```
 
-### 3. Run Static Analysis & Automated Tests
+### 2. Run Static Analysis & Tests
 ```powershell
 flutter analyze
 flutter test
 ```
+*Current status: **0 analyzer issues · 18/18 unit & widget tests passing**.*
 
-### 4. Configure Production Release Signing (Recommended Before Public Distribution)
-Generate a private upload keystore (keep outside source control; `.gitignore` already excludes `*.jks`, `*.keystore`, and `key.properties`):
+### 3. Optional: Configure Production Keystore Signing
+Before public distribution, create `android/vybe-release.jks` and `android/key.properties` (both are already excluded by `.gitignore`):
 ```powershell
 keytool -genkey -v -keystore android/vybe-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias vybe
 ```
-Create `android/key.properties`:
 ```properties
 storePassword=<YOUR_STORE_PASSWORD>
 keyPassword=<YOUR_KEY_PASSWORD>
 keyAlias=vybe
 storeFile=../vybe-release.jks
 ```
-*(If `android/key.properties` is not present, `build.gradle.kts` falls back to debug signing so local verification builds still succeed.)*
 
-### 5. Build Release APK
-Universal APK (all ABIs):
+### 4. Build & Install APK
 ```powershell
+# Universal APK (all ABIs)
 flutter build apk --release
-```
-Expected output:
-```text
-build/app/outputs/flutter-apk/app-release.apk
-```
-Optional smaller per-ABI APKs for sharing (e.g. `arm64-v8a` for modern phones):
-```powershell
-flutter build apk --release --split-per-abi
-```
 
-### 6. Install Directly on an Android Device
-Via USB (`adb`):
-```powershell
-adb install -r build/app/outputs/flutter-apk/app-release.apk
+# Or smaller per-ABI obfuscated APKs (recommended for sharing)
+flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/app/outputs/symbols
+
+# Install via USB (ADB)
+adb install -r build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
 ```
-Or copy `app-release.apk` to your phone and open it to install.
 
 ---
 
-## Verification Status
-- `flutter analyze`: **0 issues**
-- `flutter test`: **18/18 unit & widget tests passed** (`database_and_library_test.dart`, `playback_models_test.dart`, `visualizer_engine_test.dart`, `lrc_parser_test.dart`, `intelligence_and_backup_test.dart`, `usage_stats_test.dart`, `widget_test.dart`)
+## Platform Notes & Verification
 
-### Real-Device Checklist (`e6b24cd40000` / Android 14 `22111317I`)
-- [x] Initial audio & notification permission grant (`READ_MEDIA_AUDIO`, `POST_NOTIFICATIONS`)
-- [x] MediaStore scanning & album artwork loading
-- [x] Local audio playback, lock-screen & notification media controls
-- [x] Real-time PCM/FFT visualizers (including 3D Tunnel, Beat Explosions, Floating Particles, GLSL Shaders)
-- [x] Edge-to-edge modal sheet insets (Up Next queue, Sleep Timer, EQ, Lyrics)
-- [x] Release APK (`app-release.apk`) build, merged manifest audit & direct phone install
-- [ ] Bluetooth headphone AVRCP & incoming phone call audio-focus verification *(user physical device test)*
-- [ ] Extended 7-day battery drain & Android Auto DHU verification *(user physical device/head-unit test)*
+* **Verified on Hardware:** Android 14 physical device — MediaStore scanning, artwork caching, lock-screen & notification controls, real-time PCM/FFT visualizers, edge-to-edge modal sheets, 7-day insights, and release APK installation.
+* **Android 13/14+ Lock Screen:** Uses the OS-enforced `MediaStyle` lock-screen & notification media card fed by VYBE's `MediaSession` metadata and high-res artwork.
+* **Android 11+ `.lrc` Lyrics:** Uses Storage Access Framework (`ACTION_OPEN_DOCUMENT`) to load local `.lrc` files without requesting broad storage permissions.
+* **Pending Manual Hardware Checks:** Bluetooth AVRCP/call-focus stress testing, extended multi-day battery telemetry, and Android Auto Desktop Head Unit (`DHU`) verification.

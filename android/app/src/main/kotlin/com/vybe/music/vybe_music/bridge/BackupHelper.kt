@@ -3,6 +3,8 @@ package com.vybe.music.vybe_music.bridge
 import android.app.Activity
 import android.content.Intent
 import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 
 /**
  * Exports and imports VYBE local JSON backups strictly via Android's
@@ -89,21 +91,34 @@ class BackupHelper(private val activity: Activity) {
                 }
                 try {
                     val bytes = activity.contentResolver.openInputStream(data.data!!)?.use { input ->
-                        val raw = input.readBytes()
-                        if (raw.size > MAX_BACKUP_BYTES) {
-                            res.error("FILE_TOO_LARGE", "Backup exceeds 5 MB limit.", null)
-                            return true
-                        }
-                        raw
+                        readBoundedBytes(input, MAX_BACKUP_BYTES)
                     }
-                    res.success(bytes?.toString(Charsets.UTF_8))
+                    if (bytes == null) {
+                        res.error("FILE_TOO_LARGE", "Backup exceeds 5 MB limit.", null)
+                        return true
+                    }
+                    res.success(bytes.toString(Charsets.UTF_8))
                 } catch (e: Exception) {
-                    res.error("IMPORT_READ_FAILED", e.localizedMessage, null)
+                    res.error("IMPORT_READ_FAILED", "Unable to read backup file.", null)
                 }
                 return true
             }
             else -> return false
         }
+    }
+
+    private fun readBoundedBytes(stream: InputStream, maxBytes: Int): ByteArray? {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val read = stream.read(buf)
+            if (read <= 0) break
+            total += read
+            if (total > maxBytes) return null
+            out.write(buf, 0, read)
+        }
+        return out.toByteArray()
     }
 }
 

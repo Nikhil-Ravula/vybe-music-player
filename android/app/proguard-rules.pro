@@ -6,8 +6,11 @@
 -keep class io.flutter.** { *; }
 -keep class io.flutter.plugins.** { *; }
 
-# Keep VYBE native service, widget, and bridge classes
--keep class com.vybe.music.vybe_music.** { *; }
+# Keep only Android manifest entrypoints & Keep-annotated members so R8 can obfuscate internal classes
+-keep class com.vybe.music.vybe_music.MainActivity { *; }
+-keep class com.vybe.music.vybe_music.audio.MusicService { *; }
+-keep class com.vybe.music.vybe_music.widget.VybeWidgetProvider { *; }
+-keep @androidx.annotation.Keep class * { *; }
 
 # Keep AndroidX Media3 & Guava ListenableFuture reflection hooks
 -keep class androidx.media3.** { *; }

@@ -111,6 +111,26 @@ void main() {
       expect(restoredPlaylists.single.trackCount, 2);
       expect(await targetDb.getLyricsForSong(101), '[00:01.00]Hello');
 
+      // Security check: unknown keys & invalid numeric ranges are ignored/clamped
+      final crafted = '''
+      {
+        "app": "VYBE",
+        "favourites": [-5, 102],
+        "playlists": [],
+        "songStats": [{"songId": 102, "playCount": 99999999, "lastPlayedAtMs": -999}],
+        "lyrics": [],
+        "preferences": {
+          "evil_injected_key": "pwned",
+          "vybe_crossfade_seconds": 999,
+          "vybe_vis_sensitivity": 50.0
+        }
+      }
+      ''';
+      await importer.restoreFromJson(crafted);
+      expect(prefs.containsKey('evil_injected_key'), isFalse);
+      expect(prefs.getInt('vybe_crossfade_seconds'), 8);
+      expect(prefs.getDouble('vybe_vis_sensitivity'), 2.0);
+
       await sourceDb.close();
       await targetDb.close();
     });

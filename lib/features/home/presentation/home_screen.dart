@@ -53,6 +53,16 @@ class HomeScreen extends ConsumerWidget {
           floating: true,
           title: Row(
             children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Image.asset(
+                  'assets/images/vybe_logo.png',
+                  width: 30,
+                  height: 30,
+                  fit: BoxFit.cover,
+                ),
+              ),
+              const SizedBox(width: 10),
               ShaderMask(
                 shaderCallback: (bounds) =>
                     vybe.accentGradient.createShader(bounds),

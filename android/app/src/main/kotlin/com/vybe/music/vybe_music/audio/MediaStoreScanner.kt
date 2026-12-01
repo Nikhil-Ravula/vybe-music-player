@@ -246,7 +246,11 @@ object MediaStoreScanner {
         } catch (_: Exception) {
             return false
         }
-        if (uri.scheme != ContentResolver.SCHEME_CONTENT) return false
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT ||
+            uri.authority != MediaStore.AUTHORITY
+        ) {
+            return false
+        }
         return try {
             context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { true } ?: false
         } catch (_: Exception) {

@@ -92,6 +92,17 @@ class BackupService {
   Future<({int playlistsRestored, int favouritesRestored})> restoreFromJson(
     String jsonStr,
   ) async {
+    const allowedStringPrefs = {
+      'vybe_theme_accent_preset',
+      'vybe_vis_style',
+    };
+    const allowedBoolPrefs = {
+      'vybe_theme_pure_oled',
+      'vybe_theme_dynamic_art',
+      'vybe_battery_saving_mode',
+      'vybe_intelligent_features_enabled',
+    };
+
     final decoded = jsonDecode(jsonStr);
     if (decoded is! Map<String, dynamic> || decoded['app'] != 'VYBE') {
       throw const FormatException('Invalid VYBE backup file.');
@@ -102,10 +113,12 @@ class BackupService {
 
     await _db.transaction(() async {
       final rawFavs = decoded['favourites'] as List<dynamic>? ?? const [];
-      for (final id in rawFavs.whereType<num>()) {
+      for (final id in rawFavs.whereType<num>().take(50000)) {
+        final sid = id.toInt();
+        if (sid <= 0) continue;
         await _db.into(_db.favourites).insertOnConflictUpdate(
               FavouritesCompanion(
-                songId: Value(id.toInt()),
+                songId: Value(sid),
                 addedAt: Value(DateTime.now()),
               ),
             );
@@ -113,40 +126,50 @@ class BackupService {
       }
 
       final rawPlaylists = decoded['playlists'] as List<dynamic>? ?? const [];
-      for (final item in rawPlaylists) {
+      for (final item in rawPlaylists.take(500)) {
         if (item is! Map<String, dynamic>) continue;
-        final name = (item['name'] as String?)?.trim();
-        if (name == null || name.isEmpty) continue;
+        final rawName = (item['name'] as String?)?.trim();
+        if (rawName == null || rawName.isEmpty) continue;
+        final name = rawName.length > 120 ? rawName.substring(0, 120) : rawName;
         final pid = await _db.createPlaylist(name);
         final songIds = item['songIds'] as List<dynamic>? ?? const [];
-        for (final sid in songIds.whereType<num>()) {
-          await _db.addSongToPlaylist(pid, sid.toInt());
+        for (final sid in songIds.whereType<num>().take(10000)) {
+          final idInt = sid.toInt();
+          if (idInt > 0) await _db.addSongToPlaylist(pid, idInt);
         }
         plCount++;
       }
 
       final rawStats = decoded['songStats'] as List<dynamic>? ?? const [];
-      for (final item in rawStats) {
+      for (final item in rawStats.take(50000)) {
         if (item is! Map<String, dynamic>) continue;
         final sid = (item['songId'] as num?)?.toInt();
         final cnt = (item['playCount'] as num?)?.toInt();
         final ts = (item['lastPlayedAtMs'] as num?)?.toInt();
-        if (sid == null || cnt == null || ts == null) continue;
+        if (sid == null || cnt == null || ts == null || sid <= 0) continue;
+        final safeCount = cnt.clamp(0, 1000000);
+        final safeTs = ts.clamp(0, 8640000000000000);
         await _db.into(_db.songStats).insertOnConflictUpdate(
               SongStatsCompanion(
                 songId: Value(sid),
-                playCount: Value(cnt),
-                lastPlayedAt: Value(DateTime.fromMillisecondsSinceEpoch(ts)),
+                playCount: Value(safeCount),
+                lastPlayedAt: Value(DateTime.fromMillisecondsSinceEpoch(safeTs)),
               ),
             );
       }
 
       final rawLyrics = decoded['lyrics'] as List<dynamic>? ?? const [];
-      for (final item in rawLyrics) {
+      for (final item in rawLyrics.take(20000)) {
         if (item is! Map<String, dynamic>) continue;
         final sid = (item['songId'] as num?)?.toInt();
         final rawLrc = item['rawLrc'] as String?;
-        if (sid == null || rawLrc == null || rawLrc.isEmpty) continue;
+        if (sid == null ||
+            sid <= 0 ||
+            rawLrc == null ||
+            rawLrc.isEmpty ||
+            rawLrc.length > 524288) {
+          continue;
+        }
         await _db.saveLyricsForSong(sid, rawLrc);
       }
     });
@@ -154,11 +177,19 @@ class BackupService {
     final prefs = decoded['preferences'] as Map<String, dynamic>?;
     if (prefs != null) {
       for (final entry in prefs.entries) {
+        final key = entry.key;
         final v = entry.value;
-        if (v is String) await _prefs.setString(entry.key, v);
-        if (v is bool) await _prefs.setBool(entry.key, v);
-        if (v is double) await _prefs.setDouble(entry.key, v);
-        if (v is int) await _prefs.setInt(entry.key, v);
+        if (allowedStringPrefs.contains(key) && v is String && v.length <= 64) {
+          await _prefs.setString(key, v);
+        } else if (allowedBoolPrefs.contains(key) && v is bool) {
+          await _prefs.setBool(key, v);
+        } else if (key == 'vybe_animation_intensity' && v is num) {
+          await _prefs.setDouble(key, v.toDouble().clamp(0.25, 1.5));
+        } else if (key == 'vybe_vis_sensitivity' && v is num) {
+          await _prefs.setDouble(key, v.toDouble().clamp(0.5, 2.0));
+        } else if (key == 'vybe_crossfade_seconds' && v is num) {
+          await _prefs.setInt(key, v.toInt().clamp(0, 8));
+        }
       }
     }
 

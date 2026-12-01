@@ -1,13 +1,16 @@
 package com.vybe.music.vybe_music.bridge
 
 import android.app.Activity
+import android.content.ContentResolver
 import android.content.Intent
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 
 /**
  * Handles legitimate offline lyrics discovery:
@@ -18,6 +21,7 @@ class LyricsHelper(private val activity: Activity) {
 
     companion object {
         const val REQ_PICK_LRC = 4201
+        private const val MAX_LYRICS_BYTES = 512 * 1024 // 512 KB safety guard
     }
 
     private var pendingPickResult: MethodChannel.Result? = null
@@ -50,14 +54,32 @@ class LyricsHelper(private val activity: Activity) {
 
         val uri: Uri = data.data!!
         try {
-            val content = activity.contentResolver.openInputStream(uri)?.use { stream ->
-                stream.bufferedReader(Charsets.UTF_8).readText()
+            val bytes = activity.contentResolver.openInputStream(uri)?.use { stream ->
+                readBoundedBytes(stream, MAX_LYRICS_BYTES)
             }
-            res.success(content)
+            if (bytes == null) {
+                res.error("FILE_TOO_LARGE", "Lyrics file exceeds 512 KB limit.", null)
+                return true
+            }
+            res.success(bytes.toString(Charsets.UTF_8))
         } catch (e: Exception) {
             res.error("READ_ERROR", "Unable to read selected .lrc file.", null)
         }
         return true
+    }
+
+    private fun readBoundedBytes(stream: InputStream, maxBytes: Int): ByteArray? {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val read = stream.read(buf)
+            if (read <= 0) break
+            total += read
+            if (total > maxBytes) return null
+            out.write(buf, 0, read)
+        }
+        return out.toByteArray()
     }
 
     /**
@@ -68,6 +90,11 @@ class LyricsHelper(private val activity: Activity) {
         val songUri = try {
             Uri.parse(songUriString)
         } catch (_: Exception) {
+            return null
+        }
+        if (songUri.scheme != ContentResolver.SCHEME_CONTENT ||
+            songUri.authority != MediaStore.AUTHORITY
+        ) {
             return null
         }
 

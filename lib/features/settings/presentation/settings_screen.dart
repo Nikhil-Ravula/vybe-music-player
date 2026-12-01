@@ -423,15 +423,25 @@ class SettingsScreen extends ConsumerWidget {
               children: [
                 Row(
                   children: [
-                    Icon(
-                      Icons.verified_user_rounded,
-                      color: VybeColors.success,
-                      size: 20,
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Image.asset(
+                        'assets/images/vybe_logo.png',
+                        width: 28,
+                        height: 28,
+                        fit: BoxFit.cover,
+                      ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 10),
                     Text(
                       '${AppConstants.appName} v${AppConstants.appVersion}',
                       style: textTheme.titleMedium,
+                    ),
+                    const Spacer(),
+                    Icon(
+                      Icons.verified_user_rounded,
+                      color: VybeColors.success,
+                      size: 18,
                     ),
                   ],
                 ),

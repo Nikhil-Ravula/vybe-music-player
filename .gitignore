@@ -61,4 +61,5 @@ local.properties
 *.sqlite
 *.db
 *.apk
+!releases/*.apk
 vybe_backup*.json
